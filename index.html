@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summarize Text From Image — in-browser OCR + extractive summary</title>
+<meta name="description" content="Free open-source tool: read text from images with Tesseract.js in your browser and get an extractive summary. No upload, no sign-up.">
+<style>
+:root{--line:#d7dce6;--card2:#f4f6fb;--accent:#2563eb}
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;margin:0;color:#17202e;background:#fff;line-height:1.6}
+.wrap{max-width:860px;margin:0 auto;padding:32px 18px 56px}
+h1{font-size:2rem;line-height:1.15}.accent{color:var(--accent)}
+.badge{font-size:.78rem;font-weight:800;letter-spacing:.04em}
+.tool{border:1px solid var(--line);border-radius:14px;padding:22px;margin-top:24px}
+.hint{color:#5a6577;font-size:.92rem}.btn-row{display:flex;gap:10px;align-items:center}
+button,.btn{background:var(--accent);color:#fff;border:0;border-radius:9px;padding:10px 18px;font-weight:700;cursor:pointer}
+button.secondary{background:#e8edf7;color:#17202e}button.small{padding:8px 13px}
+select,textarea{font:inherit}textarea{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px}
+#siSummary li{cursor:pointer;margin:6px 0}mark{background:#fde68a}
+footer{margin-top:36px;color:#5a6577;font-size:.92rem}a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <span class="badge">FREE · NO SIGN-UP · YOUR IMAGE NEVER LEAVES YOUR DEVICE</span>
+  <h1>Summarize Text <span class="accent">From Image</span></h1>
+  <p>Choose, drop or paste a screenshot, photo of notes or scanned page. Text is read with <a href="https://github.com/naptha/tesseract.js">Tesseract.js</a> inside your browser, then the strongest sentences are kept as a short, extractive summary. Every summary line is a real sentence from your image — click it to see its source. English and Spanish. Live version: <a href="https://tools.thecitedbrand.com/summarize-text-from-image/">tools.thecitedbrand.com/summarize-text-from-image</a></p>
+<section class="tool" id="summarizer">
+    <h2>Summarize your <span class="accent">image</span></h2>
+    <p class="tool-sub">Add up to 10 images, then press Summarize. Reading happens on your device, so a big page can take a few seconds.</p>
+    <div id="siDrop" tabindex="0" role="button" aria-label="Add images: click to choose, drop files, or paste a screenshot"
+      style="border:2px dashed var(--line);border-radius:12px;padding:28px 18px;text-align:center;cursor:pointer;background:var(--card2)">
+      <p style="font-weight:800;font-size:1.05rem;margin:0 0 6px">Drop images here, click to choose, or paste a screenshot (Ctrl+V)</p>
+      <p class="hint" style="margin:0">Screenshots, lecture slides, textbook pages, scanned pages and clear notes work best. JPG, PNG, WebP or GIF, up to 10 images.</p>
+    </div>
+    <input type="file" id="siFiles" accept="image/*" multiple hidden>
+    <input type="file" id="siCamera" accept="image/*" capture="environment" hidden>
+    <div id="siThumbs" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px" aria-live="polite"></div>
+    <div class="btn-row" style="margin-top:14px;flex-wrap:wrap">
+      <label>Language
+        <select id="siLang" class="inline">
+          <option value="eng" selected>English</option>
+          <option value="spa">Spanish</option>
+        </select>
+      </label>
+      <label>Summary length
+        <select id="siMode" class="inline">
+          <option value="bullets" selected>3 key sentences</option>
+          <option value="paragraph">Short paragraph</option>
+          <option value="keypoints">Key points + keywords</option>
+        </select>
+      </label>
+      <button type="button" class="btn small secondary" id="siCamBtn">Use camera</button>
+      <button type="button" class="btn small secondary" id="siSample">Try a sample image</button>
+      <button type="button" class="btn small secondary" id="siExample">Try example text</button>
+      <button type="button" class="btn small secondary" id="siClear">Clear</button>
+    </div>
+    <div class="btn-row" style="margin-top:12px">
+      <button type="button" class="btn" id="siGo">Summarize</button>
+      <span id="siStatus" aria-live="polite"></span>
+    </div>
+    <progress id="siProg" max="100" value="0" hidden style="width:100%;height:14px;margin-top:10px"></progress>
+
+    <div id="siOut" hidden>
+      <h3 style="margin-top:22px">Summary</h3>
+      <p class="hint">Click any summary line to see where it came from in the extracted text below.</p>
+      <div id="siSummary"></div>
+      <div id="siKeywords" class="counts"></div>
+      <div class="btn-row" style="margin-top:12px">
+        <button type="button" class="btn small" id="siCopy">Copy summary</button>
+        <button type="button" class="btn small secondary" id="siDownload">Download summary + text (.txt)</button>
+        <span id="siMsg" aria-live="polite"></span>
+      </div>
+      <h3 style="margin-top:22px">Extracted text</h3>
+      <p class="hint">Check this text first. If OCR misread a word, fix it here and press Re-summarize.</p>
+      <textarea id="siText" rows="9" spellcheck="false" aria-label="Extracted text"></textarea>
+      <div class="btn-row" style="margin-top:10px">
+        <button type="button" class="btn small secondary" id="siRedo">Re-summarize edited text</button>
+        <button type="button" class="btn small secondary" id="siCopyText">Copy extracted text</button>
+      </div>
+      <p style="margin:22px 0 4px;font-weight:800;font-size:1.05rem">Source view</p>
+      <p class="hint">Click a summary line to see where it came from.</p>
+      <div id="siSource" style="background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:14px 16px;line-height:1.7"></div>
+    </div>
+  </section>
+
+  
+  <footer>Built by Shoaib Hassan Mateen · <a href="https://tools.thecitedbrand.com/">The Cited Brand Tools</a> · MIT License. Honest limits: no photo/chart understanding, messy handwriting reads poorly, summary sentences are kept word-for-word, not rewritten.</footer>
+</main>
+<script>
+(function(){
+"use strict";
+var files=[], objectUrls=[], lastSummary=[], lastKeywords=[];
+var $=function(id){return document.getElementById(id);};
+var drop=$('siDrop'), fileIn=$('siFiles'), camIn=$('siCamera'), thumbs=$('siThumbs'),
+    status=$('siStatus'), prog=$('siProg'), out=$('siOut');
+var STOP={the:1,a:1,an:1,and:1,or:1,but:1,if:1,of:1,to:1,in:1,on:1,at:1,for:1,with:1,by:1,from:1,as:1,is:1,are:1,was:1,were:1,be:1,been:1,being:1,it:1,its:1,this:1,that:1,these:1,those:1,i:1,you:1,he:1,she:1,we:1,they:1,them:1,his:1,her:1,our:1,their:1,my:1,your:1,not:1,no:1,yes:1,do:1,does:1,did:1,have:1,has:1,had:1,can:1,could:1,will:1,would:1,should:1,may:1,might:1,than:1,then:1,so:1,such:1,into:1,over:1,under:1,about:1,after:1,before:1,between:1,through:1,each:1,other:1,more:1,most:1,also:1,very:1,just:1,el:1,la:1,los:1,las:1,un:1,una:1,unos:1,unas:1,de:1,del:1,en:1,y:1,o:1,que:1,es:1,son:1,con:1,por:1,para:1,se:1,su:1,al:1,lo:1,como:1,más:1,pero:1,sus:1,le:1,ya:1,este:1,esta:1,esto:1,entre:1,cuando:1,muy:1,sin:1,sobre:1,también:1,me:1,hasta:1,hay:1,donde:1,quien:1,desde:1,todo:1,nos:1,durante:1,uno:1,ni:1,contra:1,ese:1,eso:1,ante:1,ellos:1,esto:1,mí:1,antes:1,algunos:1,qué:1,unos:1,yo:1,otro:1,otras:1,otra:1,él:1,tanto:1,esa:1,estos:1,mucho:1,quienes:1,nada:1,muchos:1,cual:1,poco:1,ella:1,estar:1,estas:1,algunas:1,algo:1,nosotros:1};
+function setStatus(t){status.textContent=t||'';}
+function addFiles(list){
+  var added=0;
+  for(var i=0;i<list.length;i++){
+    var f=list[i];
+    if(!f.type||f.type.indexOf('image/')!==0) continue;
+    if(files.length>=10){setStatus('Maximum 10 images. Extra images were not added.');break;}
+    if(f.size>20*1024*1024){setStatus('"'+f.name+'" is over 20 MB and was skipped.');continue;}
+    files.push(f);added++;
+  }
+  renderThumbs();
+  if(added) setStatus(files.length+' image'+(files.length>1?'s':'')+' ready. Press Summarize.');
+}
+function renderThumbs(){
+  thumbs.innerHTML='';
+  objectUrls.forEach(function(u){URL.revokeObjectURL(u);});objectUrls=[];
+  files.forEach(function(f,idx){
+    var u=URL.createObjectURL(f);objectUrls.push(u);
+    var wrap=document.createElement('div');
+    wrap.style.cssText='position:relative;width:104px';
+    var img=document.createElement('img');img.src=u;img.alt='Image '+(idx+1)+': '+f.name;
+    img.style.cssText='width:104px;height:78px;object-fit:cover;border-radius:8px;border:1px solid var(--line);display:block';
+    var lab=document.createElement('div');lab.textContent=(idx+1)+'. '+f.name;
+    lab.style.cssText='font-size:.72rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:4px';
+    var rm=document.createElement('button');rm.type='button';rm.textContent='×';rm.setAttribute('aria-label','Remove image '+(idx+1));
+    rm.style.cssText='position:absolute;top:4px;right:4px;width:24px;height:24px;border:none;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;cursor:pointer;font-size:15px;line-height:1';
+    rm.addEventListener('click',function(){files.splice(idx,1);renderThumbs();setStatus(files.length?files.length+' image(s) ready.':'');});
+    wrap.appendChild(img);wrap.appendChild(rm);wrap.appendChild(lab);thumbs.appendChild(wrap);
+  });
+}
+drop.addEventListener('click',function(){fileIn.click();});
+drop.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();fileIn.click();}});
+['dragenter','dragover'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.style.borderColor='var(--cyan)';});});
+['dragleave','drop'].forEach(function(ev){drop.addEventListener(ev,function(e){e.preventDefault();drop.style.borderColor='var(--line)';});});
+drop.addEventListener('drop',function(e){addFiles(e.dataTransfer.files);});
+fileIn.addEventListener('change',function(){addFiles(fileIn.files);fileIn.value='';});
+camIn.addEventListener('change',function(){addFiles(camIn.files);camIn.value='';});
+$('siCamBtn').addEventListener('click',function(){camIn.click();});
+document.addEventListener('paste',function(e){
+  if(!e.clipboardData) return;
+  var imgs=[];
+  for(var i=0;i<e.clipboardData.items.length;i++){
+    var it=e.clipboardData.items[i];
+    if(it.type&&it.type.indexOf('image/')===0){var f=it.getAsFile();if(f)imgs.push(f);}
+  }
+  if(imgs.length){e.preventDefault();addFiles(imgs);}
+});
+function loadTesseract(){
+  return new Promise(function(resolve,reject){
+    if(window.Tesseract) return resolve(window.Tesseract);
+    setStatus('Loading the free OCR engine (first time only)…');
+    var s=document.createElement('script');
+    s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+    s.onload=function(){resolve(window.Tesseract);};
+    s.onerror=function(){reject(new Error('OCR engine could not load. Check your connection and try again.'));};
+    document.head.appendChild(s);
+  });
+}
+function prepareImage(file){
+  return new Promise(function(resolve){
+    var url=URL.createObjectURL(file), img=new Image();
+    img.onload=function(){
+      try{
+        var w=img.naturalWidth,h=img.naturalHeight,scale=1;
+        if(Math.max(w,h)>2200) scale=2200/Math.max(w,h);
+        else if(w<900) scale=Math.min(2,1800/Math.max(w,1));
+        if(scale===1){URL.revokeObjectURL(url);return resolve(file);}
+        var c=document.createElement('canvas');
+        c.width=Math.round(w*scale);c.height=Math.round(h*scale);
+        var ctx=c.getContext('2d');ctx.drawImage(img,0,0,c.width,c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob(function(b){resolve(b||file);},'image/png');
+      }catch(err){URL.revokeObjectURL(url);resolve(file);}
+    };
+    img.onerror=function(){URL.revokeObjectURL(url);resolve(file);};
+    img.src=url;
+  });
+}
+function cleanText(t){
+  return (t||'').replace(/\r/g,'').replace(/-\n(?=[a-záéíóúñ])/g,'')
+    .replace(/[ \t]+/g,' ').replace(/\n{3,}/g,'\n\n').trim();
+}
+function splitSentences(text){
+  var flat=text.replace(/\n+/g,' ').replace(/\s+/g,' ').trim();
+  if(!flat) return [];
+  var parts=flat.match(/[^.!?…]+[.!?…]+["')\]]*|[^.!?…]+$/g)||[flat];
+  return parts.map(function(s){return s.trim();})
+    .filter(function(s){return s.split(/\s+/).length>=4;});
+}
+function wordsOf(s){
+  return (s.toLowerCase().match(/[a-záéíóúüñ][a-záéíóúüñ'-]{2,}/g)||[])
+    .filter(function(w){return !STOP[w];});
+}
+function summarize(text,mode){
+  var sents=splitSentences(text);
+  var freq={},i,j;
+  sents.forEach(function(s){wordsOf(s).forEach(function(w){freq[w]=(freq[w]||0)+1;});});
+  var maxF=1;Object.keys(freq).forEach(function(w){if(freq[w]>maxF)maxF=freq[w];});
+  var scored=sents.map(function(s,idx){
+    var ws=wordsOf(s),score=0,seen={};
+    ws.forEach(function(w){if(!seen[w]){score+=freq[w]/maxF;seen[w]=1;}});
+    score=ws.length?score/Math.sqrt(ws.length):0;
+    if(idx===0)score*=1.35; else if(idx===1)score*=1.15;
+    if(idx===sents.length-1&&sents.length>3)score*=1.1;
+    if(s.split(/\s+/).length>45)score*=0.75;
+    return {s:s,idx:idx,score:score};
+  });
+  var want=mode==='paragraph'?4:(mode==='keypoints'?5:3);
+  want=Math.min(want,Math.max(1,Math.ceil(sents.length/2)),sents.length);
+  if(sents.length<=want) want=sents.length;
+  var picked=scored.slice().sort(function(a,b){return b.score-a.score;}).slice(0,want)
+    .sort(function(a,b){return a.idx-b.idx;});
+  var keywords=Object.keys(freq).sort(function(a,b){return freq[b]-freq[a];})
+    .filter(function(w){return freq[w]>=2;}).slice(0,8);
+  return {sents:sents,picked:picked,keywords:keywords};
+}
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function renderResult(text){
+  var mode=$('siMode').value, r=summarize(text,mode);
+  lastSummary=r.picked; lastKeywords=r.keywords;
+  out.hidden=false;
+  var sum=$('siSummary');sum.innerHTML='';
+  if(!r.sents.length){
+    sum.innerHTML='<p>No readable sentences were found. Try a sharper, straighter image with printed text, or check the extracted text below.</p>';
+  }else if(mode==='paragraph'){
+    var p=document.createElement('p');
+    r.picked.forEach(function(item,n){
+      var a=document.createElement('a');a.href='#';a.textContent=item.s;
+      a.style.cssText='color:inherit;text-decoration:underline dotted var(--cyan)';
+      a.addEventListener('click',function(e){e.preventDefault();highlight(item.idx);});
+      p.appendChild(a);if(n<r.picked.length-1)p.appendChild(document.createTextNode(' '));
+    });
+    sum.appendChild(p);
+  }else{
+    var ul=document.createElement('ul');ul.style.cssText='margin:0;padding-left:20px;line-height:1.7';
+    r.picked.forEach(function(item){
+      var li=document.createElement('li');
+      var a=document.createElement('a');a.href='#';a.textContent=item.s;
+      a.style.cssText='color:inherit;text-decoration:underline dotted var(--cyan)';
+      a.addEventListener('click',function(e){e.preventDefault();highlight(item.idx);});
+      li.appendChild(a);ul.appendChild(li);
+    });
+    sum.appendChild(ul);
+  }
+  var kw=$('siKeywords');kw.innerHTML='';
+  if(mode==='keypoints'&&r.keywords.length){
+    var lab=document.createElement('span');lab.innerHTML='<b>Keywords:</b>';kw.appendChild(lab);
+    r.keywords.forEach(function(w){
+      var chip=document.createElement('span');chip.className='count-chip';chip.textContent=w;kw.appendChild(chip);
+    });
+  }
+  var src=$('siSource');src.innerHTML='';
+  r.sents.forEach(function(s,idx){
+    var span=document.createElement('span');span.id='siSent'+idx;span.textContent=s+' ';
+    src.appendChild(span);
+  });
+  if(!r.sents.length) src.textContent=text||'(no text)';
+}
+function highlight(idx){
+  document.querySelectorAll('#siSource span').forEach(function(el){el.style.background='';el.style.borderRadius='';});
+  var el=$('siSent'+idx);
+  if(el){el.style.background='rgba(34,211,238,.28)';el.style.borderRadius='4px';
+    el.scrollIntoView({behavior:'smooth',block:'center'});}
+}
+function summaryPlain(){
+  var mode=$('siMode').value;
+  var lines=lastSummary.map(function(i){return i.s;});
+  var t=mode==='paragraph'?lines.join(' '):lines.map(function(s){return '• '+s;}).join('\n');
+  if(mode==='keypoints'&&lastKeywords.length)t+='\n\nKeywords: '+lastKeywords.join(', ');
+  return t;
+}
+function copyText(t,msg){
+  function done(){$('siMsg').textContent=msg;}
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(t).then(done,function(){fallback();});
+  }else fallback();
+  function fallback(){
+    var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);
+    ta.select();try{document.execCommand('copy');}catch(e){}
+    document.body.removeChild(ta);done();
+  }
+}
+$('siCopy').addEventListener('click',function(){copyText(summaryPlain(),'Summary copied.');});
+$('siCopyText').addEventListener('click',function(){copyText($('siText').value,'Extracted text copied.');});
+$('siDownload').addEventListener('click',function(){
+  var blob=new Blob(['Summary\n'+summaryPlain()+'\n\nExtracted text\n'+$('siText').value+'\n'],{type:'text/plain'});
+  var a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='image-summary.txt';a.click();URL.revokeObjectURL(a.href);
+});
+$('siRedo').addEventListener('click',function(){
+  renderResult(cleanText($('siText').value));setStatus('Summary updated from the edited text.');
+});
+$('siMode').addEventListener('change',function(){
+  if(!out.hidden&&$('siText').value.trim())renderResult(cleanText($('siText').value));
+});
+$('siClear').addEventListener('click',function(){
+  files=[];renderThumbs();out.hidden=true;$('siText').value='';setStatus('');
+  prog.hidden=true;prog.value=0;
+});
+
+$('siSample').addEventListener('click',function(){
+  var lines=[
+    'Photosynthesis is the process plants use to turn sunlight, water',
+    'and carbon dioxide into oxygen and glucose.',
+    'Photosynthesis happens inside chloroplasts, which contain a',
+    'green pigment called chlorophyll.',
+    'The light-dependent reactions split water molecules and release',
+    'oxygen into the air.',
+    'The Calvin cycle then uses energy from those reactions to build',
+    'glucose from carbon dioxide.',
+    'Three factors affect the rate of photosynthesis: light intensity,',
+    'carbon dioxide concentration and temperature.',
+    'As light intensity rises, the rate of photosynthesis rises until',
+    'another factor limits it.',
+    'Farmers use this knowledge in greenhouses, where extra light and',
+    'carbon dioxide help crops grow faster.'];
+  var c=document.createElement('canvas');c.width=1240;c.height=820;
+  var ctx=c.getContext('2d');
+  ctx.fillStyle='#ffffff';ctx.fillRect(0,0,c.width,c.height);
+  ctx.fillStyle='#111111';ctx.font='bold 52px Arial, sans-serif';
+  ctx.fillText('Photosynthesis',60,90);
+  ctx.font='34px Arial, sans-serif';
+  lines.forEach(function(line,i){ctx.fillText(line,60,170+i*46);});
+  c.toBlob(function(blob){
+    if(!blob){setStatus('Sample image could not be made in this browser.');return;}
+    files=[];renderThumbs();
+    addFiles([new File([blob],'sample-slide.png',{type:'image/png'})]);
+    setStatus('Sample slide loaded. Reading it on your device…');
+    $('siGo').click();
+  },'image/png');
+});
+$('siExample').addEventListener('click',function(){
+  var ex='Photosynthesis is the process plants use to turn sunlight, water and carbon dioxide into oxygen and glucose. '+
+  'Photosynthesis happens inside chloroplasts, which contain a green pigment called chlorophyll. '+
+  'The light-dependent reactions split water molecules and release oxygen into the air. '+
+  'The Calvin cycle then uses energy from those reactions to build glucose from carbon dioxide. '+
+  'Three factors affect the rate of photosynthesis: light intensity, carbon dioxide concentration and temperature. '+
+  'As light intensity rises, the rate of photosynthesis rises until another factor limits it. '+
+  'Farmers use this knowledge in greenhouses, where extra light and carbon dioxide help crops grow faster.';
+  $('siText').value=ex;renderResult(ex);
+  setStatus('Example loaded. Add your own image to summarize it.');
+});
+$('siGo').addEventListener('click',function(){
+  if(!files.length){setStatus('Add an image first — drop it, click the box, or paste a screenshot with Ctrl+V.');drop.focus();return;}
+  var btn=$('siGo');btn.disabled=true;prog.hidden=false;prog.value=0;
+  var lang=$('siLang').value, texts=[], total=files.length;
+  loadTesseract().then(function(T){
+    var chain=Promise.resolve();
+    files.forEach(function(f,i){
+      chain=chain.then(function(){
+        setStatus('Reading image '+(i+1)+' of '+total+' on your device…');
+        return prepareImage(f).then(function(blob){
+          return T.recognize(blob,lang,{logger:function(m){
+            if(m.status==='recognizing text'&&typeof m.progress==='number'){
+              prog.value=Math.round(((i+m.progress)/total)*100);
+            }
+          }});
+        }).then(function(res){
+          texts.push(cleanText(res.data.text));
+          prog.value=Math.round(((i+1)/total)*100);
+        });
+      });
+    });
+    return chain;
+  }).then(function(){
+    var joined=texts.map(function(t,i){return total>1?('--- Image '+(i+1)+' ---\n'+t):t;}).join('\n\n');
+    $('siText').value=joined;
+    renderResult(texts.join('\n\n'));
+    var words=texts.join(' ').split(/\s+/).filter(Boolean).length;
+    setStatus(words<15?'Very little text was read. Try a sharper image, straighter photo, or crop to the text.':'Done. Read '+words+' words from '+total+' image'+(total>1?'s':'')+'. Check the extracted text, then copy your summary.');
+  }).catch(function(err){
+    setStatus('Sorry, reading failed: '+(err&&err.message?err.message:err)+' Try a JPG or PNG screenshot instead.');
+  }).then(function(){btn.disabled=false;});
+});
+})();
+</script>
+
+</main>
+
+</body>
+</html>
